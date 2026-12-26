@@ -53,6 +53,22 @@ test('Нельзя советовать проверку ставок из-за 
   }
 });
 
+test('Прямое предупреждение о неполном отчёте имеет приоритет и без модели', async t => {
+  const row = scenario({ revenue: 0, adSpend: 1200, note: 'Ставки не менялись. Выгрузка пока неполная.' });
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json({}));
+  const answer = await new Advisor().choose([row], true);
+  assert.equal(answer.source, 'rules');
+  assert.deepEqual(answer.selected, ['attribution']);
+  assert.equal(request.mock.callCount(), 0);
+});
+
+test('Учитываем прямое отрицание поставки или изменения ставок', () => {
+  const noShipment = scenario({ stock: 5, note: 'Поставки пока нет.' });
+  assert.deepEqual(noShipment.choices, ['replenish']);
+  const sameBid = scenario({ revenue: 0, adSpend: 200, note: 'Ставки остались прежними.' });
+  assert.equal(sameBid.choices.includes('bids'), false);
+});
+
 test('Внешний или ошибочный адрес модели оставляет данные на машине', async t => {
   const saved = process.env.AI_URL;
   t.after(() => { process.env.AI_URL = saved; });

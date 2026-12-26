@@ -1,6 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { readFile } from 'node:fs/promises';
-import { actions, type Action, type Finding } from './analysis.js';
+import type { Action, Finding } from './analysis.js';
+
+// Сопоставляем заметку с темой. Текст совета и цифры формирует приложение.
+const topics: Record<Action, string> = {
+  replenish: 'Планирование пополнения запаса',
+  shipment: 'Поставка в пути, дата прибытия',
+  availability: 'Доступность товара',
+  spend: 'Расходы на запросы, нерелевантные клики и бюджет',
+  bids: 'Меняли рекламные ставки',
+  attribution: 'Неполный отчёт, задержка загрузки продаж',
+  ads: 'Расходы на рекламу',
+  price: 'Акция, скидка, изменение цены',
+  traffic: 'Показы и посетители',
+};
 
 interface Advice {
   selected: Action[];
@@ -35,8 +48,8 @@ export class Advisor {
       // Для выбора не нужны название магазина, артикул, цены и абсолютные продажи.
       const id = `p${i + 1}`;
       cases[id] = {
-        signals: row.signals, note: row.last.note,
-        options: Object.fromEntries(row.choices.map(code => [code, actions[code]])),
+        note: row.last.note,
+        options: Object.fromEntries(row.choices.map(code => [code, topics[code]])),
       };
       properties[id] = { type: 'string', enum: row.choices };
     }
@@ -48,7 +61,7 @@ export class Advisor {
       return fallback('AI_URL должен указывать на локальный сервер модели');
     }
 
-    const prompt = await readFile('prompts/actions.txt', 'utf8');
+    const prompt = (await readFile('prompts/actions.txt', 'utf8')).trim();
     const body = {
       model, temperature: 0, max_tokens: 180,
       messages: [

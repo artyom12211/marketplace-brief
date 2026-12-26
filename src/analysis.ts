@@ -21,8 +21,12 @@ export type Signal = 'empty' | 'low' | 'noRevenue' | 'expensive' | 'drop';
 // Наличие слова ещё не доказывает причину изменения продаж.
 const context: Partial<Record<Action, RegExp>> = {
   shipment: /поставк|поступлен|отгруз|парти[яию]|в пути|едет|везут|машин[ауеы]/iu,
-  bids: /(?:^|[^\p{L}])став(?:о?к)|цен[аыуе] клик|cpc/iu,
+  bids: /(?:^|[^\p{L}])ставо?к|цен[аыуе] клик|cpc/iu,
   price: /скидк|распродаж|акци[яиюе]|промо/iu,
+};
+const excluded: Partial<Record<Action, RegExp>> = {
+  bids: /ставки (?:не меня|прежн|те же|без измен|остались прежн)|не меняли ставки/iu,
+  shipment: /поставк[аиу] (?:пока )?не(?:т| заказ| заплан)|нет поставки/iu,
 };
 
 export function analyze(days: Day[]) {
@@ -53,7 +57,9 @@ export function analyze(days: Day[]) {
     choices = ['replenish', 'shipment'];
   } else if (signals.includes('noRevenue')) {
     priority = 4;
-    choices = ['spend', 'bids', 'attribution'];
+    // Пока выгрузка неполная, сравнивать эффективность ставок рано.
+    choices = /неполн|не загруж|задержк[аиу] (?:данных|отч[её]та)/iu.test(last.note)
+      ? ['attribution'] : ['spend', 'bids', 'attribution'];
   } else if (signals.includes('expensive') && signals.includes('drop')) {
     priority = 3;
     choices = ['ads', 'price', 'traffic'];
@@ -65,7 +71,8 @@ export function analyze(days: Day[]) {
     choices = signals.includes('expensive') ? ['ads', 'spend'] : ['traffic', 'price'];
   }
 
-  choices = choices.filter(code => context[code]?.test(last.note) ?? true);
+  choices = choices.filter(code =>
+    (!context[code] || context[code].test(last.note)) && !excluded[code]?.test(last.note));
   return { last, baseline, cover, adPercent, dropPercent, signals, priority, choices };
 }
 
